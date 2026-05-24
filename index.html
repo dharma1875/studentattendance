@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Attendance Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+      min-height: 100vh;
+    }
+    .dept-card {
+      transition: all 0.3s ease;
+      cursor: pointer;
+      border: 2px solid transparent;
+    }
+    .dept-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+      border-color: #4f46e5;
+    }
+    .dept-card-active {
+      transform: scale(0.98);
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="w-full max-w-4xl mx-auto px-4 py-12">
+    <!-- Header: College Name -->
+    <div class="text-center mb-16">
+      <h1 id="collegeName" class="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight">
+        Your College Name
+      </h1>
+      <p class="text-slate-600 text-sm mt-2 cursor-help" id="editHint">(Double-click to edit)</p>
+    </div>
+
+    <!-- Department Section: 2-Column Grid -->
+    <section class="mb-16">
+      <h2 class="text-2xl font-bold text-slate-900 text-center mb-8">Departments & Reports</h2>
+      <div id="departmentGrid" class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+        <!-- Cards will be injected here -->
+      </div>
+    </section>
+
+    <!-- Students Report Section - Hidden by default, shown by showStudentReportView() -->
+    <section id="reportView" class="hidden bg-white rounded-lg shadow-lg overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Students Report</h2>
+          <p class="text-sm text-slate-600 mt-1">Master view of all students across all departments</p>
+        </div>
+        <button id="backFromReport" class="inline-flex items-center gap-2 text-indigo-600 hover:text-indigo-800 font-semibold transition">
+          ← Back
+        </button>
+      </div>
+
+      <!-- Filters -->
+      <div class="px-6 py-4 border-b border-slate-200 bg-slate-50">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-900 mb-2">Filter by Department</label>
+            <select id="deptFilterReport" class="w-full border border-slate-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="">All Departments</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-slate-900 mb-2">Filter by Status</label>
+            <select id="statusFilterReport" class="w-full border border-slate-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="">All Statuses</option>
+              <option value="present">Present</option>
+              <option value="absent">Absent</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-slate-900 mb-2">Search</label>
+            <input id="searchReportView" type="text" placeholder="Search by name or roll..." class="w-full border border-slate-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Report Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-100 border-b border-slate-200">
+            <tr>
+              <th class="px-6 py-3 text-left font-semibold text-slate-900">#</th>
+              <th class="px-6 py-3 text-left font-semibold text-slate-900">Department</th>
+              <th class="px-6 py-3 text-left font-semibold text-slate-900">Name</th>
+              <th class="px-6 py-3 text-left font-semibold text-slate-900">Registration #</th>
+              <th class="px-6 py-3 text-center font-semibold text-slate-900">Status</th>
+            </tr>
+          </thead>
+          <tbody id="reportTableView">
+            <tr><td colspan="5" class="px-6 py-8 text-center text-slate-500">No students in database</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Summary Stats - Inside Report View -->
+    <div id="reportStatsView" class="hidden mt-6 grid grid-cols-1 md:grid-cols-4 gap-4">
+      <!-- Stats injected here -->
+    </div>
+
+    <!-- Footer -->
+    <footer class="text-center text-slate-500 text-xs mt-12">
+      Student Attendance Management System
+    </footer>
+  </div>
+
+  <script>
+    // Configuration
+    const DEPARTMENTS = [
+      { code: 'cse', name: 'Computer Science', abbr: 'CSE' },
+      { code: 'it', name: 'Information Technology', abbr: 'IT' },
+      { code: 'aids', name: 'Artificial Intelligence & Data Science', abbr: 'AIDS' },
+      { code: 'eee', name: 'Electrical & Electronics', abbr: 'EEE' },
+      { code: 'ece', name: 'Electronics & Communication', abbr: 'ECE' },
+      { code: 'mech', name: 'Mechanical Engineering', abbr: 'MECH' },
+      { code: 'civil', name: 'Civil Engineering', abbr: 'CIVIL' }
+    ];
+
+    const STORAGE_KEY = 'attendance_data_v1';
+    const collegeNameEl = document.getElementById('collegeName');
+    const departmentGrid = document.getElementById('departmentGrid');
+    const reportView = document.getElementById('reportView');
+    const reportStatsView = document.getElementById('reportStatsView');
+    const deptFilterReport = document.getElementById('deptFilterReport');
+    const statusFilterReport = document.getElementById('statusFilterReport');
+    const searchReportView = document.getElementById('searchReportView');
+    const reportTableView = document.getElementById('reportTableView');
+    const backFromReport = document.getElementById('backFromReport');
+
+    let isEditing = false;
+
+    // Edit college name on double-click
+    collegeNameEl.addEventListener('dblclick', startEditingName);
+    document.getElementById('editHint').addEventListener('click', startEditingName);
+
+    function startEditingName() {
+      if (isEditing) return;
+      isEditing = true;
+      const oldText = collegeNameEl.textContent;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = oldText;
+      input.className = 'text-4xl sm:text-5xl font-extrabold text-slate-900 text-center border-2 border-indigo-500 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400';
+      collegeNameEl.replaceWith(input);
+      input.focus();
+      input.select();
+
+      function finishEditing() {
+        const newName = input.value.trim() || oldText;
+        const newHeader = document.createElement('h1');
+        newHeader.id = 'collegeName';
+        newHeader.className = 'text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight';
+        newHeader.textContent = newName;
+        input.replaceWith(newHeader);
+        newHeader.addEventListener('dblclick', startEditingName);
+        isEditing = false;
+      }
+
+      input.addEventListener('blur', finishEditing);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') finishEditing();
+        if (e.key === 'Escape') {
+          input.value = oldText;
+          finishEditing();
+        }
+      });
+    }
+
+    // Render department grid (2-column layout)
+    function renderDepartments() {
+      departmentGrid.innerHTML = '';
+
+      // Add department cards
+      DEPARTMENTS.forEach((dept) => {
+        const card = document.createElement('div');
+        card.className = 'dept-card bg-white rounded-xl shadow-lg p-8 flex flex-col items-center justify-center';
+        card.innerHTML = `
+          <div class="text-4xl font-bold text-indigo-600 mb-3">${dept.abbr.charAt(0)}</div>
+          <div class="text-xl font-semibold text-slate-900 text-center">${dept.abbr}</div>
+          <div class="text-sm text-slate-600 text-center mt-2">${dept.name}</div>
+        `;
+
+        card.addEventListener('click', () => navigateToDept(dept));
+        departmentGrid.appendChild(card);
+      });
+
+      // Add Student Report card
+      const reportCard = document.createElement('div');
+      reportCard.className = 'dept-card bg-white rounded-xl shadow-lg p-8 flex flex-col items-center justify-center cursor-pointer border-2 border-green-300';
+      reportCard.innerHTML = `
+        <div class="text-4xl font-bold text-green-600 mb-3">📊</div>
+        <div class="text-xl font-semibold text-slate-900 text-center">Student Report</div>
+        <div class="text-sm text-slate-600 text-center mt-2">View all students</div>
+      `;
+
+      reportCard.addEventListener('click', showStudentReportView);
+      departmentGrid.appendChild(reportCard);
+    }
+
+    // Navigate with visual feedback
+    function navigateToDept(dept) {
+      const cards = document.querySelectorAll('.dept-card');
+      cards.forEach(c => c.classList.remove('dept-card-active'));
+      event.currentTarget.classList.add('dept-card-active');
+
+      setTimeout(() => {
+        window.location.href = `attendance.html?dept=${dept.code}`;
+      }, 200);
+    }
+
+    // Show Student Report View
+    function showStudentReportView() {
+      departmentGrid.classList.add('hidden');
+      reportView.classList.remove('hidden');
+      reportStatsView.classList.remove('hidden');
+      populateDeptFilterReport();
+      renderReportView();
+      window.scrollTo(0, 0);
+    }
+
+    // Hide Report View and go back
+    backFromReport.addEventListener('click', () => {
+      reportView.classList.add('hidden');
+      reportStatsView.classList.add('hidden');
+      departmentGrid.classList.remove('hidden');
+      window.scrollTo(0, 0);
+    });
+
+    // Populate department filter
+    function populateDeptFilterReport() {
+      deptFilterReport.innerHTML = '<option value="">All Departments</option>';
+      DEPARTMENTS.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.code;
+        opt.textContent = d.abbr;
+        deptFilterReport.appendChild(opt);
+      });
+    }
+
+    // Load all students from localStorage
+    function getAllStudents() {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      const allData = stored ? JSON.parse(stored) : {};
+      const allStudents = [];
+
+      DEPARTMENTS.forEach(d => {
+        const students = allData[d.code] || [];
+        students.forEach(s => {
+          allStudents.push({
+            dept: d.code,
+            deptName: d.abbr,
+            name: s.name,
+            roll: s.roll,
+            status: s.status || 'absent'
+          });
+        });
+      });
+
+      return allStudents;
+    }
+
+    // Filter students based on criteria
+    function getFilteredStudentsReport() {
+      const allStudents = getAllStudents();
+      const deptValue = deptFilterReport.value;
+      const statusValue = statusFilterReport.value;
+      const searchTerm = searchReportView.value.toLowerCase();
+
+      return allStudents.filter(s => {
+        const matchesDept = !deptValue || s.dept === deptValue;
+        const matchesStatus = !statusValue || s.status === statusValue;
+        const matchesSearch = !searchTerm || 
+                              s.name.toLowerCase().includes(searchTerm) || 
+                              s.roll.toLowerCase().includes(searchTerm);
+        return matchesDept && matchesStatus && matchesSearch;
+      });
+    }
+
+    // Render students report
+    function renderReportView() {
+      const filtered = getFilteredStudentsReport();
+
+      if (filtered.length === 0) {
+        reportTableView.innerHTML = '<tr><td colspan="5" class="px-6 py-8 text-center text-slate-500">No matching students found</td></tr>';
+        updateStatsView([]);
+        return;
+      }
+
+      reportTableView.innerHTML = filtered.map((s, idx) => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="px-6 py-4 text-slate-900">${idx + 1}</td>
+          <td class="px-6 py-4 text-slate-900 font-semibold">${s.deptName}</td>
+          <td class="px-6 py-4 text-slate-900">${escapeHtml(s.name)}</td>
+          <td class="px-6 py-4 text-slate-600">${escapeHtml(s.roll)}</td>
+          <td class="px-6 py-4 text-center">
+            <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ${s.status === 'present' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+              ${s.status.charAt(0).toUpperCase() + s.status.slice(1)}
+            </span>
+          </td>
+        </tr>
+      `).join('');
+
+      updateStatsView(filtered);
+    }
+
+    // Update statistics
+    function updateStatsView(students) {
+      const total = students.length;
+      const present = students.filter(s => s.status === 'present').length;
+      const absent = students.filter(s => s.status === 'absent').length;
+      const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+
+      reportStatsView.innerHTML = `
+        <div class="bg-white rounded-lg shadow p-4 text-center">
+          <div class="text-2xl font-bold text-indigo-600">${total}</div>
+          <div class="text-sm text-slate-600 mt-1">Total Records</div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-4 text-center">
+          <div class="text-2xl font-bold text-green-600">${present}</div>
+          <div class="text-sm text-slate-600 mt-1">Present</div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-4 text-center">
+          <div class="text-2xl font-bold text-red-600">${absent}</div>
+          <div class="text-sm text-slate-600 mt-1">Absent</div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-4 text-center">
+          <div class="text-2xl font-bold text-blue-600">${percentage}%</div>
+          <div class="text-sm text-slate-600 mt-1">Present Rate</div>
+        </div>
+      `;
+    }
+
+    function escapeHtml(text) {
+      const map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+      };
+      return text.replace(/[&<>"']/g, m => map[m]);
+    }
+
+    // Event listeners for filters
+    deptFilterReport.addEventListener('change', renderReportView);
+    statusFilterReport.addEventListener('change', renderReportView);
+    searchReportView.addEventListener('input', renderReportView);
+
+    // Initial render
+    renderDepartments();
+  </script>
+</body>
+</html>

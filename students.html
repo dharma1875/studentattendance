@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Records</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+      min-height: 100vh;
+    }
+    table tbody tr:hover {
+      background-color: #f3f4f6;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="w-full max-w-5xl mx-auto px-4 py-8">
+    <!-- Back Button -->
+    <div class="mb-6">
+      <a href="index.html" class="inline-flex items-center gap-2 text-indigo-600 hover:text-indigo-800 font-semibold transition">
+        <span>←</span> Back to Departments
+      </a>
+    </div>
+
+    <!-- Header -->
+    <div class="bg-white rounded-lg shadow-lg p-8 mb-6">
+      <h1 id="pageTitle" class="text-3xl font-bold text-slate-900 mb-2">Loading...</h1>
+      <p class="text-slate-600">View and manage student records for your department</p>
+    </div>
+
+    <!-- Add Student Form -->
+    <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+      <h2 class="text-lg font-semibold text-slate-900 mb-4">Add Student Record</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <input id="studentName" type="text" placeholder="Student Name" class="border border-slate-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <input id="studentRoll" type="text" placeholder="Registration Number" class="border border-slate-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button id="addBtn" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold hover:bg-indigo-700 transition">Add Student</button>
+      </div>
+    </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-sm font-semibold text-slate-900 mb-2">Filter by Status</label>
+          <select id="statusFilter" class="w-full border border-slate-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">All Students</option>
+            <option value="present">Present</option>
+            <option value="absent">Absent</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-slate-900 mb-2">Search</label>
+          <input id="searchInput" type="text" placeholder="Search by name or roll..." class="w-full border border-slate-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="flex items-end">
+          <button id="exportBtn" class="w-full bg-green-600 text-white px-4 py-2 rounded font-semibold hover:bg-green-700 transition">Export to CSV</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Student Records Table -->
+    <div class="bg-white rounded-lg shadow-lg overflow-hidden">
+      <div class="p-6 border-b border-slate-200">
+        <h2 class="text-lg font-semibold text-slate-900">Student Records</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-100 border-b border-slate-200">
+            <tr>
+              <th class="px-6 py-3 text-left font-semibold text-slate-900">#</th>
+              <th class="px-6 py-3 text-left font-semibold text-slate-900">Name</th>
+              <th class="px-6 py-3 text-left font-semibold text-slate-900">Roll/ID</th>
+              <th class="px-6 py-3 text-center font-semibold text-slate-900">Attendance Status</th>
+              <th class="px-6 py-3 text-center font-semibold text-slate-900">Action</th>
+            </tr>
+          </thead>
+          <tbody id="studentTable">
+            <tr><td colspan="5" class="px-6 py-8 text-center text-slate-500">No students in database</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Statistics -->
+    <div id="statistics" class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+      <!-- Stats injected here -->
+    </div>
+  </div>
+
+  <script>
+    const DEPARTMENTS = {
+      cse: 'Computer Science Engineering',
+      it: 'Information Technology',
+      aids: 'Artificial Intelligence & Data Science',
+      eee: 'Electrical & Electronics Engineering',
+      ece: 'Electronics & Communication Engineering',
+      mech: 'Mechanical Engineering',
+      civil: 'Civil Engineering'
+    };
+
+    const STORAGE_KEY = 'attendance_data_v1';
+    let currentDept = null;
+    let allStudents = [];
+
+    function registrationNumberExists(roll) {
+      // Check if registration number exists across ALL departments
+      if (!roll || roll === 'N/A') return false;
+      
+      const stored = localStorage.getItem(STORAGE_KEY);
+      const allData = stored ? JSON.parse(stored) : {};
+      
+      // Search in all departments
+      for (const dept in allData) {
+        const exists = (allData[dept] || []).some(s => s.roll && s.roll.toLowerCase() === roll.toLowerCase());
+        if (exists) return true;
+      }
+      
+      return false;
+    }
+
+    function addStudent() {
+      const name = document.getElementById('studentName').value.trim();
+      const roll = document.getElementById('studentRoll').value.trim();
+
+      // Mandatory field validation
+      if (!name) {
+        alert('Please enter a student name.');
+        return;
+      }
+
+      if (!roll) {
+        alert('Please enter a registration number.');
+        return;
+      }
+
+      // Validate unique registration number across ALL departments
+      if (registrationNumberExists(roll)) {
+        alert('Error: This Registration Number is already assigned to a student in the system!');
+        return;
+      }
+
+      const stored = localStorage.getItem(STORAGE_KEY);
+      const allData = stored ? JSON.parse(stored) : {};
+      if (!allData[currentDept]) allData[currentDept] = [];
+
+      const student = {
+        id: 'st_' + Date.now(),
+        name,
+        roll: roll,
+        status: 'absent'
+      };
+
+      allData[currentDept].push(student);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(allData));
+
+      document.getElementById('studentName').value = '';
+      document.getElementById('studentRoll').value = '';
+      loadStudents();
+      renderStudents();
+    }
+
+    function initPage() {
+      const params = new URLSearchParams(window.location.search);
+      currentDept = params.get('dept');
+
+      if (!currentDept || !DEPARTMENTS[currentDept]) {
+        window.location.href = 'index.html';
+        return;
+      }
+
+      document.getElementById('pageTitle').textContent = `${DEPARTMENTS[currentDept]} - Student Records`;
+      loadStudents();
+      renderStudents();
+
+      // Add student functionality
+      document.getElementById('addBtn').addEventListener('click', addStudent);
+      document.getElementById('studentName').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') addStudent();
+      });
+      document.getElementById('studentRoll').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') addStudent();
+      });
+
+      document.getElementById('statusFilter').addEventListener('change', renderStudents);
+      document.getElementById('searchInput').addEventListener('input', renderStudents);
+      document.getElementById('exportBtn').addEventListener('click', exportToCSV);
+    }
+
+    function loadStudents() {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      const allData = stored ? JSON.parse(stored) : {};
+      allStudents = (allData[currentDept] || []).map(s => ({
+        id: s.id,
+        name: s.name,
+        roll: s.roll || 'N/A',
+        status: s.status || 'absent'
+      }));
+    }
+
+    function getFilteredStudents() {
+      const statusFilter = document.getElementById('statusFilter').value;
+      const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+
+      return allStudents.filter(student => {
+        const matchesStatus = !statusFilter || student.status === statusFilter;
+        const matchesSearch = !searchTerm || 
+                              student.name.toLowerCase().includes(searchTerm) || 
+                              student.roll.toLowerCase().includes(searchTerm);
+        return matchesStatus && matchesSearch;
+      });
+    }
+
+    function escapeHtml(text) {
+      const map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+      };
+      return text.replace(/[&<>"']/g, m => map[m]);
+    }
+
+    function renderStudents() {
+      const filtered = getFilteredStudents();
+      const tbody = document.getElementById('studentTable');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-8 text-center text-slate-500">No matching students found</td></tr>';
+        updateStatistics();
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s, idx) => `
+        <tr>
+          <td class="px-6 py-4 text-slate-900">${idx + 1}</td>
+          <td class="px-6 py-4 text-slate-900">${escapeHtml(s.name)}</td>
+          <td class="px-6 py-4 text-slate-600">${escapeHtml(s.roll)}</td>
+          <td class="px-6 py-4 text-center">
+            <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ${s.status === 'present' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+              ${s.status.charAt(0).toUpperCase() + s.status.slice(1)}
+            </span>
+          </td>
+          <td class="px-6 py-4 text-center">
+            <button data-id="${s.id}" class="text-indigo-600 hover:text-indigo-800 font-semibold transition">View Details</button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('button[data-id]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          alert(`Details for student ID: ${e.target.dataset.id}\n\nFull features coming soon!`);
+        });
+      });
+
+      updateStatistics();
+    }
+
+    function updateStatistics() {
+      const present = allStudents.filter(s => s.status === 'present').length;
+      const absent = allStudents.filter(s => s.status === 'absent').length;
+      const total = allStudents.length;
+      const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+
+      document.getElementById('statistics').innerHTML = `
+        <div class="bg-white rounded-lg shadow p-4 text-center">
+          <div class="text-2xl font-bold text-indigo-600">${total}</div>
+          <div class="text-sm text-slate-600 mt-1">Total Students</div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-4 text-center">
+          <div class="text-2xl font-bold text-green-600">${present}</div>
+          <div class="text-sm text-slate-600 mt-1">Present Records</div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-4 text-center">
+          <div class="text-2xl font-bold text-red-600">${absent}</div>
+          <div class="text-sm text-slate-600 mt-1">Absent Records</div>
+        </div>
+      `;
+    }
+
+    function exportToCSV() {
+      if (allStudents.length === 0) {
+        alert('No students to export');
+        return;
+      }
+
+      let csv = 'Name,Roll/ID,Status\n';
+      allStudents.forEach(s => {
+        const name = s.name.includes(',') ? `"${s.name}"` : s.name;
+        const roll = s.roll.includes(',') ? `"${s.roll}"` : s.roll;
+        csv += `${name},${roll},${s.status}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${currentDept}_students_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    initPage();
+  </script>
+</body>
+</html>
